@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.3 (2026-11-28)
+
+**修复控件级动作（`invoke` / `set_value` / `focus` / `select`）在 Windows 上 100% 失败（issue #9）。**
+
+- **根因。** `src/observe.ps1` 的 `act` 分支写成
+  `$winHandle = Parse-Locator ([string]$p.locator)['hwnd']`。PowerShell 的**参数模式**（argument mode）下，
+  函数调用后面的 `['hwnd']` 不会被当成「对返回值的索引」，而是当作一个多余参数丢掉 —— 拿到手的仍是整个
+  `Hashtable`，下一行 `[int64]` 于是抛
+  `Cannot convert ... "System.Collections.Hashtable" ... to type "System.Int64"`。
+  这也解释了为什么 `computer_snapshot` 能读到控件（第 202 行走的是局部变量索引，写法正确）而
+  `computer_invoke` 必炸：元素已经找到了，是紧接着取 hwnd 的那一步死的。
+- **修法。** 先赋值再索引：`$locator = Parse-Locator ([string]$p.locator)` → `[int64]$locator['hwnd']`，
+  并在原地留注释说明这个语言陷阱，避免有人「简化」回去。
+- **真机对照。** 一个 WPF 窗口的 TextBox，`kind=set_value, value="hello from dsh"`：修复前返回上面的类型
+  错误；修复后 `{"ok":true,"value":"hello from dsh"}`，再次 `snapshot` 读回控件值一致。
+  `computer_focus` 同链路通过。
+- **测试 167 → 169**（新增 `tests/windows/observe-act-locator.test.js`）：
+  ① 静态扫描 `src/*.ps1`，禁止「函数调用后直接索引」这种写法（issue 建议的「更彻底」那一层）；
+  ② 真起 `powershell.exe` 跑 `action=act` —— 此前 `tests/windows` 全部走注入假命令层，`.ps1` 内部的
+  控制流一行都没被执行，这正是这个 bug 能活到 0.6.2 的原因。两条用例都验证过「坏写法变红、还原变绿」。
+- 无破坏性变更：坐标路径（`click` / `type` / `keypress` / `scroll` / `drag`）与窗口动作
+  （`move_window` / `close_window`）不经过这一行，行为不变。
+
 ## 0.6.2 (2026-11-21)
 
 **修复流式输出速率骤降（issue #8）：输出过滤器不再每个 chunk 读一次配置。**

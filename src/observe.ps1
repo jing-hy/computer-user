@@ -306,8 +306,11 @@ try {
       $hit = Find-ElementByLocator ([string]$p.locator)
       if ($hit -eq $null) { Out @{ ok = $false; error = ('target not found (stale or invalid locator): ' + [string]$p.locator) }; exit 0 }
       $el = $hit.element
-      $winHandle = Parse-Locator ([string]$p.locator)['hwnd']
-      $winHandle = [int64]$winHandle
+      # Index the parsed hashtable only after the call returns: in PowerShell
+      # argument mode `Fn $arg['k']` treats ['k'] as an extra argument, so
+      # `Parse-Locator (...)[...]` hands back the whole hashtable (#9).
+      $locator = Parse-Locator ([string]$p.locator)
+      $winHandle = [int64]$locator['hwnd']
       if ($p.requireForeground -eq $true -and $fg.handle -ne $winHandle) {
         Out @{ ok = $false; error = ('stale observation: foreground is hwnd=' + $fg.handle + ' but the target belongs to hwnd=' + $winHandle) }
         exit 0
